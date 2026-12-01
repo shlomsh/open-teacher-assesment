@@ -110,7 +110,7 @@
             display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:48px; align-items:center; }
   .w-hero { position:relative; z-index:4; display:flex; flex-direction:column; gap:26px; max-width:540px;
             animation:rise .7s var(--ease) both; }
-  .w-hero h1 { margin:0; font-size:clamp(64px,8.5vw,104px); line-height:1; letter-spacing:-.01em; text-wrap:balance; }
+  .w-hero h1 { margin:0; font-size:clamp(44px,8vw,96px); line-height:1; letter-spacing:-.01em; text-wrap:balance; }
   .w-hero p { margin:0; font-size:21px; line-height:1.6; color:var(--ink-soft); text-wrap:pretty; max-width:30em; }
   .cta-group { position:relative; z-index:5; align-self:flex-start; }
   .err { background:#FDF3EA; border:1.5px solid #E0B59A; color:var(--rose); border-radius:12px;
@@ -152,7 +152,7 @@
   .menu-label button:hover { color:var(--amber); }
 
   /* gallery wall: fixed 660×580 composition, scaled per breakpoint */
-  .w-wall { --s:.9; position:relative; height:calc(580px * var(--s)); min-width:0; animation:rise .8s var(--ease) .08s both; }
+  .w-wall { --sw:.9; --sh:.9; --s:min(var(--sw),var(--sh)); position:relative; height:calc(580px * var(--s)); min-width:0; animation:rise .8s var(--ease) .08s both; }
   .wall { position:absolute; top:0; right:0; width:660px; height:580px; transform:scale(var(--s)); transform-origin:top right; }
   .art { position:absolute; margin:0; background:#fff; border:2px solid var(--ink); box-shadow:0 18px 30px -18px rgba(30,27,22,.5); }
   .art > div { position:relative; width:100%; height:100%; overflow:hidden; }
@@ -397,7 +397,7 @@
   /* ---------- responsive ---------- */
   @media (max-width:1180px) {
     .w-main { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:32px; }
-    .w-wall { --s:.72; }
+    .w-wall { --sw:.72; }
   }
   @media (max-width:980px) {
     .w-main { grid-template-columns:1fr; padding-top:32px; }
@@ -438,6 +438,31 @@
     .q-total::before { order:1; }
     .snap-item { flex-direction:column; }
   }
+  /* Desktop: the whole landing (header, hero + wall, footer band, credit) fits
+     one viewport. Spacing and type ease with viewport height; the wall scales
+     down in height steps (--sh), capped by the width step (--sw). */
+  @media (min-width:981px) and (min-height:620px) {
+    .welcome { height:100vh; height:100dvh; min-height:0; }
+    .w-head { padding-top:clamp(14px,2.6vh,28px); }
+    .w-main { min-height:0; padding-block:clamp(8px,2.6vh,40px); gap:clamp(24px,3vw,48px); }
+    .w-hero { gap:clamp(12px,2.2vh,24px); max-width:620px; }
+    .w-hero h1 { font-size:clamp(48px,min(6.2vw,8.6vh),92px); line-height:1.04; }
+    .w-hero p { font-size:clamp(16px,2.1vh,20px); line-height:1.55; }
+    .pill, .split > button { min-height:clamp(50px,6.2vh,62px); }
+    .w-band-in { padding-block:clamp(14px,2.6vh,32px) clamp(12px,2.2vh,28px); }
+    .w-sec { gap:clamp(8px,1.5vh,16px); }
+    .w-sec h2 { font-size:clamp(21px,2.6vh,26px); }
+    .w-sec-head { min-height:40px; }
+    .video-pill { min-height:40px; }
+    .w-list { gap:clamp(6px,1.2vh,14px); }
+    .w-item .dot { width:clamp(30px,4vh,40px); height:clamp(30px,4vh,40px); font-size:clamp(15px,1.9vh,19px); }
+    .w-item .txt { line-height:1.4; }
+    .colophon-in { padding-block:clamp(8px,1.3vh,16px); }
+  }
+  @media (min-width:981px) and (max-height:1000px) { .w-wall { --sh:.78; } }
+  @media (min-width:981px) and (max-height:900px)  { .w-wall { --sh:.68; } }
+  @media (min-width:981px) and (max-height:800px)  { .w-wall { --sh:.56; } }
+  @media (min-width:981px) and (max-height:720px)  { .w-wall { --sh:.46; } }
   @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }
   @media print {
     #topbar, .export-pdf-btn, .beam { display:none; }

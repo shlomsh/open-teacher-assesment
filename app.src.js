@@ -800,7 +800,7 @@ function showWelcome(lastName, errMsg) {
 
       <main class="w-main">
         <section class="w-hero">
-          <h1>קוד חזותי</h1>
+          <h1>קוד חזותי בעידן טכנולוגי</h1>
           <p>מערכת פשוטה ומודרנית לצפייה ובדיקת בחינות הדמייה מכל מקום. היצירות של התלמידים במרכז – הציונים וההערות לצידן.</p>
           <div class="cta-group">${ctaHtml}</div>
           ${errMsg ? `<div class="err" role="alert">${esc(errMsg)}</div>` : ''}
@@ -823,7 +823,7 @@ function showWelcome(lastName, errMsg) {
             <ol class="w-list">
               <li class="w-item"><span class="dot" style="background:var(--t1)" aria-hidden="true">1</span><span class="txt"><b>פותחים ב-Chrome או Edge</b><span>בגרסה עדכנית, בלי התקנה.</span></span></li>
               <li class="w-item"><span class="dot" style="background:var(--t2)" aria-hidden="true">2</span><span class="txt"><b>בוחרים את תיקיית הכיתה</b><span>תיקייה רגילה (לא Zip), ובתוכה תיקייה לכל תלמיד לפי תעודת זהות.</span></span></li>
-              <li class="w-item"><span class="dot" style="background:var(--t3)" aria-hidden="true">3</span><span class="txt"><b>בודקים, מעירים, מציינים</b><span>הכול נשמר אוטומטית בתיקיית התלמיד.</span></span></li>
+              <li class="w-item"><span class="dot" style="background:var(--t3)" aria-hidden="true">3</span><span class="txt"><b>בודקים, מעירים, נותנים ציון</b><span>הכול נשמר אוטומטית בתיקיית התלמיד.</span></span></li>
             </ol>
           </section>
           <section class="w-sec" id="privacy" aria-labelledby="privacy-title">
