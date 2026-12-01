@@ -1,4 +1,4 @@
-const CACHE = 'ota-v4';
+const CACHE = 'ota-v5';
 
 // Self-hosted fonts (see fonts.css) precached for true offline use.
 const FONTS = [
@@ -37,13 +37,35 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Fetch: stale-while-revalidate for same-origin GET requests only.
-// Cross-origin requests (e.g. the analytics beacon's host, any CDN) are left
-// to the browser — intercepting them risks turning a transient network blip
-// into a hard ERR_FAILED with no fallback.
+// Fetch, same-origin GET only. Cross-origin requests (e.g. the analytics
+// beacon's host, any CDN) are left to the browser — intercepting them risks
+// turning a transient network blip into a hard ERR_FAILED with no fallback.
+//
+// Code (HTML, JS, CSS) is network-first with a cache fallback: stale-while-
+// revalidate let the cached HTML and app.js fall out of step after a deploy
+// (new markup + old script, or the reverse), which rendered a broken page for
+// returning visitors. Offline still works from the cache. Fonts and images
+// don't change in lockstep with the code, so they stay stale-while-revalidate.
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  if (new URL(event.request.url).origin !== location.origin) return;
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  if (new URL(req.url).origin !== location.origin) return;
+
+  if (req.mode === 'navigate' || ['document', 'script', 'style'].includes(req.destination)) {
+    event.respondWith(
+      fetch(req).then(response => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then(cache => cache.put(req, copy));
+        }
+        return response;
+      }).catch(async () => {
+        const cache = await caches.open(CACHE);
+        return (await cache.match(req)) || (req.mode === 'navigate' ? await cache.match('/') : undefined) || Response.error();
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     caches.open(CACHE).then(async cache => {
