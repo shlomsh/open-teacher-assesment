@@ -100,7 +100,9 @@
   .btn-outline:hover { background:var(--band); }
 
   /* ---------- welcome ---------- */
-  .welcome { position:relative; overflow:hidden; min-height:100vh; display:flex; flex-direction:column; }
+  /* overflow:clip (not hidden): hidden makes this a scroll container, so the nav
+     buttons' scrollIntoView could scroll it with no way for the user to scroll back. */
+  .welcome { position:relative; overflow:hidden; overflow:clip; min-height:100vh; display:flex; flex-direction:column; }
   .w-head { position:relative; z-index:3; width:100%; max-width:1280px; margin:0 auto; padding:28px 48px 0;
             display:flex; align-items:center; justify-content:space-between; gap:16px 24px; flex-wrap:wrap; }
   .w-nav { display:flex; align-items:center; gap:28px; }
@@ -442,7 +444,7 @@
      one viewport. Spacing and type ease with viewport height; the wall scales
      down in height steps (--sh), capped by the width step (--sw). */
   @media (min-width:981px) and (min-height:620px) {
-    .welcome { height:100vh; height:100dvh; min-height:0; }
+    .welcome { height:auto; min-height:100vh; min-height:100dvh; }
     .w-head { padding-top:clamp(14px,2.6vh,28px); }
     .w-main { min-height:0; padding-block:clamp(8px,2.6vh,40px); gap:clamp(24px,3vw,48px); }
     .w-hero { gap:clamp(12px,2.2vh,24px); max-width:620px; }
