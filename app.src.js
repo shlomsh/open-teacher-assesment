@@ -142,6 +142,23 @@ function idb(mode, fn) {
 const saveHandle = (h) => idb('readwrite', (s) => s.put(h, 'dir'));
 const loadHandle = () => idb('readonly', (s) => s.get('dir'));
 
+// Recent folders: [{handle, name, openedAt}] under its own key (newest first, max 6).
+const RECENT_MAX = 6;
+const loadRecent = () => idb('readonly', (s) => s.get('recent')).then(v => Array.isArray(v) ? v : []);
+const saveRecent = (list) => idb('readwrite', (s) => s.put(list, 'recent'));
+async function addRecent(handle) {
+  try {
+    const list = await loadRecent();
+    const rest = [];
+    for (const r of list) {
+      let same = false;
+      try { same = await handle.isSameEntry(r.handle); } catch {}
+      if (!same) rest.push(r);
+    }
+    await saveRecent([{ handle, name: handle.name, openedAt: Date.now() }, ...rest].slice(0, RECENT_MAX));
+  } catch (e) { console.warn('recent folders not saved', e); }
+}
+
 // ---------- file system helpers ----------
 async function getDir(handle, ...parts) {
   let h = handle;
@@ -418,7 +435,6 @@ function buildPdfQuestion(q) {
 
 function buildPrintDocument({ model, overall, overallComment, questionsHtml }) {
   const m = model.meta || {};
-  const fontUrl = 'https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Assistant:wght@400;600;700&display=swap';
   const overallHtml = (overall || overallComment) ? `
     <div class="pdf-overall">
       <div class="overall-circle">${esc(overall) || '—'}</div>
@@ -429,66 +445,65 @@ function buildPrintDocument({ model, overall, overallComment, questionsHtml }) {
 <head>
 <meta charset="utf-8">
 <title>תלמיד ${esc(model.id)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="${fontUrl}" rel="stylesheet">
+<link rel="stylesheet" href="${location.origin}/fonts.css">
 <style>
 *,*::before,*::after{box-sizing:border-box;}
 html{font-size:14px;}
-body{margin:0;padding:20mm 18mm;font-family:"Assistant","Segoe UI",system-ui,sans-serif;font-size:13px;line-height:1.7;color:#1a1810;direction:rtl;}
-h2,h3{font-family:"Frank Ruhl Libre",Georgia,serif;margin:0;}
-.pdf-header{background:#0d423d;color:#f6f1e6;border-radius:12px;padding:20px 24px;margin-bottom:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-.pdf-header .kicker{font-size:11px;font-weight:800;letter-spacing:.12em;opacity:.7;text-transform:uppercase;margin-bottom:6px;}
-.pdf-header h2{font-size:22px;font-weight:900;margin-bottom:8px;}
-.pdf-header .meta{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:rgba(246,241,230,.8);}
-.pdf-header .meta b{color:#fff;}
-.pdf-header .answered{margin-top:10px;font-size:11px;color:rgba(246,241,230,.65);border-top:1px solid rgba(255,255,255,.15);padding-top:8px;}
+body{margin:0;padding:20mm 18mm;font-family:"Assistant","Segoe UI",system-ui,sans-serif;font-size:13px;line-height:1.7;color:#1E1B16;direction:rtl;}
+h2,h3{font-family:"Suez One",Georgia,serif;font-weight:400;font-synthesis:none;margin:0;}
+.pdf-header{background:#FFFDF8;border:1px solid #DCCDB2;border-top:0;color:#1E1B16;border-radius:12px;padding:26px 24px 20px;margin-bottom:20px;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.pdf-header::before{content:"";position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,#FFB000 0 12.5%,#FF6B3D 12.5% 25%,#F0457A 25% 37.5%,#7B5CF0 37.5% 50%,#2F6FEB 50% 62.5%,#14A38B 62.5% 75%,#7DBB2E 75% 87.5%,#FF9A1F 87.5% 100%);}
+.pdf-header .kicker{font-size:11px;font-weight:700;letter-spacing:.12em;color:#4A4338;text-transform:uppercase;margin-bottom:6px;}
+.pdf-header h2{font-size:22px;margin-bottom:8px;}
+.pdf-header .meta{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:#4A4338;}
+.pdf-header .meta b{color:#1E1B16;}
+.pdf-header .answered{margin-top:10px;font-size:11px;color:#4A4338;border-top:1px solid #DCCDB2;padding-top:8px;}
 .pdf-overall{display:flex;gap:16px;align-items:flex-start;margin-bottom:18px;padding-bottom:14px;border-bottom:1px dashed #dbd0bc;}
-.overall-circle{width:58px;height:58px;border-radius:50%;border:2px solid #195cbb;display:grid;place-items:center;font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:22px;color:#195cbb;flex-shrink:0;}
-.overall-comment{font-size:13px;color:#195cbb;font-weight:600;padding-top:8px;line-height:1.5;}
+.overall-circle{width:58px;height:58px;border-radius:50%;border:2px solid #195cbb;display:grid;place-items:center;font-family:"Suez One",Georgia,serif;font-synthesis:none;font-weight:400;font-size:22px;color:#195CBB;flex-shrink:0;}
+.overall-comment{font-family:"Gveret Levin","Assistant",cursive;font-synthesis:none;font-size:18px;color:#195CBB;font-weight:400;padding-top:8px;line-height:1.5;}
 .pdf-question{margin-bottom:24px;}
-.pdf-question h3{display:flex;align-items:center;gap:10px;font-size:17px;color:#0d423d;margin-bottom:10px;}
+.pdf-question h3{display:flex;align-items:center;gap:10px;font-size:17px;color:#1F4E8C;margin-bottom:10px;}
 .q-title-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:10px;}
 .q-title-row h3{margin-bottom:0;flex:1;min-width:0;}
 .pdf-q-total{flex:0 0 auto;display:flex;align-items:center;gap:8px;}
-.pdf-q-total-val{width:46px;height:46px;border-radius:50%;border:2px solid #195cbb;display:grid;place-items:center;font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:18px;color:#195cbb;}
-.pdf-q-total-lbl{font-size:10px;font-weight:800;color:#195cbb;letter-spacing:.08em;white-space:nowrap;text-transform:uppercase;}
-.qbadge{flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#f4eee2;border:1.5px solid #a9772f;color:#a9772f;font-size:13px;font-weight:700;}
-.answers-head{font-size:10px;font-weight:800;color:#a9772f;letter-spacing:.2em;margin:8px 0 6px;border-bottom:1px solid #e7ddcc;padding-bottom:4px;text-transform:uppercase;}
-.prompt-wrap{background:#f4eee2;border:1px solid #e7ddcc;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12.5px;}
-.prompt-wrap summary{font-size:11px;font-weight:800;color:#155e57;letter-spacing:.08em;cursor:default;}
+.pdf-q-total-val{width:46px;height:46px;border-radius:50%;border:2px solid #195cbb;display:grid;place-items:center;font-family:"Suez One",Georgia,serif;font-synthesis:none;font-weight:400;font-size:18px;color:#195CBB;}
+.pdf-q-total-lbl{font-size:10px;font-weight:700;color:#195cbb;letter-spacing:.08em;white-space:nowrap;text-transform:uppercase;}
+.qbadge{flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#F6F2EA;border:1.5px solid #9A5B0C;color:#9A5B0C;font-family:"Suez One",Georgia,serif;font-synthesis:none;font-size:13px;font-weight:400;}
+.answers-head{font-size:10px;font-weight:700;color:#9A5B0C;letter-spacing:.2em;margin:8px 0 6px;border-bottom:1px solid #e7ddcc;padding-bottom:4px;text-transform:uppercase;}
+.prompt-wrap{background:#F6F2EA;border:1px solid #e7ddcc;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12.5px;}
+.prompt-wrap summary{font-size:11px;font-weight:700;color:#1F4E8C;letter-spacing:.08em;cursor:default;}
 .prompt-body{margin-top:6px;overflow-wrap:break-word;}
 .prompt-body table{width:100%;max-width:100%;border-collapse:collapse;font-size:12px;border:1px solid #ddd3c0;table-layout:fixed;}
 .prompt-body td,.prompt-body th{border:1px solid #ddd3c0;padding:5px 8px;vertical-align:middle;background:transparent;width:auto;overflow-wrap:break-word;word-break:break-word;}
 .prompt-body img{max-width:100%;height:auto;}
 .prompt-body *:empty:not(img):not(input):not(br):not(td):not(th):not(hr){display:none;}
-.prompt-body select{max-width:100%;width:100%;font-family:inherit;font-size:12px;border:1px solid #cfe3df;border-radius:6px;padding:2px 6px;background:#fff;color:#1a1810;appearance:auto;}
+.prompt-body select{max-width:100%;width:100%;font-family:inherit;font-size:12px;border:1px solid #DCCDB2;border-radius:6px;padding:2px 6px;background:#fff;color:#1E1B16;appearance:auto;}
 .pdf-item{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid #e7ddcc;}
 .pdf-item:last-child{border-bottom:none;}
 .pdf-item-main{flex:1;display:flex;gap:10px;min-width:0;}
 .pdf-item-grades{flex:0 0 80px;display:flex;flex-direction:column;gap:4px;padding-inline-end:10px;border-inline-end:1px dashed rgba(25,92,187,.3);}
-.ans-tag{flex:0 0 auto;min-width:26px;height:26px;padding:0 5px;display:grid;place-items:center;background:#e4efec;color:#0d423d;border:1px solid #cfe3df;border-radius:6px;font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:13px;align-self:flex-start;margin-top:2px;}
+.ans-tag{flex:0 0 auto;min-width:26px;height:26px;padding:0 5px;display:grid;place-items:center;background:#FFF0C9;color:#1E1B16;border:0;border-radius:6px;font-family:"Suez One",Georgia,serif;font-synthesis:none;font-weight:400;font-size:13px;align-self:flex-start;margin-top:2px;}
 .ans-tag:empty{display:none;}
 .ans-body{flex:1;font-size:13px;min-width:0;}
 .ans-body p{margin:0 0 4px;}
 .chip{background:#f3e9d6;border:1px solid #e7d4b0;border-radius:999px;padding:2px 10px;display:inline-block;font-weight:600;color:#7c5310;font-size:12px;}
-.pdf-grade{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:15px;color:#195cbb;text-align:center;line-height:1.2;}
-.pdf-comment{font-size:11px;color:#195cbb;font-weight:500;line-height:1.4;}
+.pdf-grade{font-family:"Suez One",Georgia,serif;font-synthesis:none;font-weight:400;font-size:16px;color:#195CBB;text-align:center;line-height:1.2;}
+.pdf-comment{font-family:"Gveret Levin","Assistant",cursive;font-synthesis:none;font-size:15px;color:#195CBB;font-weight:400;line-height:1.4;}
 .missing{font-size:12px;color:#999;font-style:italic;}
 .stimulus{margin-bottom:10px;}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;}
-.thumb{display:block;padding:4px 4px 6px;background:#f4eee2;border:1px solid #dbd0bc;border-radius:4px;text-decoration:none;}
+.thumb{display:block;padding:4px 4px 6px;background:#F6F2EA;border:1px solid #dbd0bc;border-radius:4px;text-decoration:none;}
 .thumb img{max-height:160px;max-width:220px;width:auto;height:auto;display:block;}
 .snap-item{display:flex;gap:12px;margin-top:8px;align-items:flex-start;}
-.snap-crop{width:120px;height:85px;border-radius:6px;border:1px solid #dbd0bc;background-repeat:no-repeat;flex-shrink:0;background-color:#f4eee2;}
+.snap-crop{width:120px;height:85px;border-radius:6px;border:1px solid #dbd0bc;background-repeat:no-repeat;flex-shrink:0;background-color:#F6F2EA;}
 .snap-crop img{width:100%;height:100%;object-fit:cover;border-radius:6px;}
-.snap-label{font-size:11px;font-weight:700;color:#a9772f;margin-bottom:2px;}
+.snap-label{font-size:11px;font-weight:700;color:#9A5B0C;margin-bottom:2px;}
 .snap-text{flex:1;font-size:12.5px;line-height:1.5;}
 .snap-text p{margin:0;}
 .table-wrap{max-width:100%;}
 table{border-collapse:collapse;font-size:12px;width:auto;max-width:100%;}
 th,td{border:1px solid #dbd0bc;padding:5px 10px;text-align:start;vertical-align:top;min-width:60px;}
-th{background:#f4eee2;font-weight:700;}
+th{background:#F6F2EA;font-weight:700;}
 td:empty{background:#f9f7f3;color:#bbb;}
 @page{margin:15mm 14mm;}
 @media print{
@@ -640,21 +655,23 @@ function renderItem(it, q) {
   
   return `<div class="ans ${it.type}">${sPart}${content}</div>`;
 }
+const TINTS = ['var(--t1)', 'var(--t2)', 'var(--t3)', 'var(--t4)', 'var(--t5)'];
+const tintFor = (i) => TINTS[i % TINTS.length];
+
 function renderStudentPage(model) {
   const m = model.meta || {};
-  const examId = model.examId;
-  const qs = model.questions.map(q => {
+  const qs = model.questions.map((q, qi) => {
     const title = (q.title || (q.num != null ? 'שאלה ' + q.num : 'שאלה')).replace(/^[\s–—-]+/, '');
     const rows = q.items.map((it, i) => `
       <div class="ans-cell${i ? ' sep' : ''}" style="grid-row:${i + 2}">${renderItem(it, q)}</div>
       <div class="q-note" style="grid-row:${i + 2}">${renderSubGrading(it)}</div>`).join('');
     return `
-    <section class="q" data-qnum="${q.num}">
+    <section class="q" data-qnum="${esc(q.num ?? '')}" style="--tint:${tintFor(qi)}">
       <div class="q-total" hidden title="סכום ציוני השאלה" style="grid-row:${q.items.length + 2}"><span class="q-total-val"></span></div>
       <div class="q-paper" aria-hidden="true" style="grid-row: 1 / ${q.items.length + 2}"></div>
       <div class="q-head">
         <div class="q-header">
-          <h3><span class="qbadge">${esc(q.num ?? '✦')}</span><span>${esc(title)}</span></h3>
+          <h3><span class="qbadge" aria-hidden="true">${esc(q.num ?? '✦')}</span><span>${esc(title)}</span></h3>
         </div>
         ${renderStimulus(q.stimulus)}
         ${q.promptHtml ? `<details class="prompt" open><summary>השאלה</summary><div class="prompt-body">${q.promptHtml}</div></details>` : ''}
@@ -663,158 +680,303 @@ function renderStudentPage(model) {
       ${rows}
     </section>`;
   }).join('');
+
+  // Answered-question chips scroll to their section. Buttons, not #anchors:
+  // the hash is the router (it holds the student id).
+  const qIndex = new Map(model.questions.map((q, i) => [String(q.num), i]));
+  const chips = model.answered.map(n =>
+    `<button type="button" class="q-chip" data-goto="${esc(n)}" style="--tint:${tintFor(qIndex.get(String(n)) ?? 0)}" aria-label="מעבר לשאלה ${esc(n)}">${esc(n)}</button>`).join('');
+
   return `
-    <a class="backlink" href="#"><span>→</span><span>חזרה לרשימת התלמידים</span></a>
-    <header class="exam">
-      <div class="save-state" id="save-state" aria-live="polite"></div>
-      <div class="label kicker">תיק בחינה</div>
-      <h2>תלמיד · ${esc(model.id)}</h2>
-      <div class="meta">
-        ${m.type ? `<span><b>סוג:</b> ${esc(m.type)}</span>` : ''}
-        ${m.term ? `<span><b>מועד:</b> ${esc(m.term)}</span>` : ''}
-        ${m.code ? `<span><b>סמל שאלון:</b> ${esc(m.code)}</span>` : ''}
+    <section class="student-card" aria-label="פרטי התלמיד">
+      <div class="prism-stripe" aria-hidden="true"></div>
+      <div class="sc-grid">
+        <div class="sc-main">
+          <h1>תלמיד · ${esc(model.id)}</h1>
+          <div class="sc-meta">
+            ${m.type ? `<span><b>סוג:</b> ${esc(m.type)}</span>` : ''}
+            ${m.term ? `<span><b>מועד:</b> ${esc(m.term)}</span>` : ''}
+            ${m.code ? `<span><b>סמל שאלון:</b> ${esc(m.code)}</span>` : ''}
+          </div>
+          <div class="answered"><span>שאלות שנענו:</span>${chips || '<span>—</span>'}</div>
+          <button type="button" id="export-pdf-btn" class="btn-outline export-pdf-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+            שמירה כ-PDF
+          </button>
+        </div>
+        <div class="sc-grade exam-grade">
+          <div class="eg-grade">
+            <label class="field-label" for="grade-overall">ציון סופי</label>
+            <input id="grade-overall" type="text" class="grade-input exam-grade-input" data-itemkey="overall" inputmode="numeric" readonly
+                   value="${esc(getStudentGradeData(model.id, 'grade_overall') || '')}" placeholder="—" />
+            <small>סכום השאלות</small>
+          </div>
+          <div class="eg-comment">
+            <label class="field-label" for="comment-overall">הערה כללית לתלמיד</label>
+            <textarea id="comment-overall" class="comment-input lined" data-itemkey="overall" rows="3"
+                      placeholder="הערה כללית על הבחינה…">${esc(getStudentGradeData(model.id, 'comment_overall') || '')}</textarea>
+          </div>
+        </div>
       </div>
-      <div class="answered">שאלות שנענו: ${model.answered.join(', ') || '—'} ${model.answered.length > 0 ? `<span style="opacity:0.75; font-size:0.9em; margin-inline-start:4px;">(סה״כ ${model.answered.length})</span>` : ''}</div>
-      <div class="exam-actions">
-        <button type="button" id="export-pdf-btn" class="export-pdf-btn">⬇ שמירה כ-PDF</button>
-      </div>
-    </header>
-    <section class="exam-grade">
-      <label class="eg-grade">
-        <span>ציון סופי (סכום)</span>
-        <input type="text" class="grade-input" data-itemkey="overall" inputmode="numeric" readonly
-               value="${esc(getStudentGradeData(model.id, 'grade_overall') || '')}" placeholder="—" />
-      </label>
-      <label class="eg-comment">
-        <span>הערה כללית לתלמיד</span>
-        <textarea class="comment-input" data-itemkey="overall"
-                  placeholder="הערה כללית על הבחינה…">${esc(getStudentGradeData(model.id, 'comment_overall') || '')}</textarea>
-      </label>
     </section>
     ${qs || '<p>לא נמצאו תשובות.</p>'}`;
 }
 
 // ---------- views ----------
 
+const PRISM = ['#FFB000', '#FF6B3D', '#F0457A', '#7B5CF0', '#2F6FEB', '#14A38B', '#7DBB2E', '#FF9A1F'];
+const logoSvg = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 500 500" aria-hidden="true">${
+  PRISM.map((c, i) => `<rect x="232" y="10" width="36" height="120" rx="18" fill="${c}" transform="rotate(${i * 45} 250 250)"/>`).join('')
+}<circle cx="250" cy="250" r="96" fill="#FFC21A"/></svg>`;
+const brandHtml = (size) => `<a class="brand" href="#welcome" aria-label="Open Teacher Assessment – מסך ראשי">${logoSvg(size)}<span class="wordmark" dir="ltr">Open Teacher <span>Assessment</span></span></a>`;
+const ICON = {
+  folder: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  folderPlay: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 11l3 2-3 2z" fill="currentColor"/></svg>',
+  back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  chevron: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  chevronIn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5E5649" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+  plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
+
+// Header bar for the list and student views. `start` sits after the wordmark,
+// `end` at the far (visual left) edge.
+function renderAppbar(start, end) {
+  $topbar.innerHTML = `
+    <header class="appbar"><div class="appbar-in">
+      <div class="appbar-start">${brandHtml(34)}<span class="appbar-sep" aria-hidden="true"></span>${start}</div>
+      ${end}
+    </div></header>`;
+}
+
+// "נפתחה לפני …" — hand-written Hebrew (ICU's dual forms render as "חודשיים (2)").
+function relTime(ts) {
+  const d = Math.max(0, Math.floor((Date.now() - ts) / 86400000));
+  const unit = (n, one, two, many) => n === 1 ? `לפני ${one}` : n === 2 ? `לפני ${two}` : `לפני ${n} ${many}`;
+  let t;
+  if (d === 0) t = 'היום';
+  else if (d === 1) t = 'אתמול';
+  else if (d === 2) t = 'שלשום';
+  else if (d < 7) t = `לפני ${d} ימים`;
+  else if (d < 30) t = unit(Math.round(d / 7), 'שבוע', 'שבועיים', 'שבועות');
+  else if (d < 365) t = unit(Math.max(1, Math.round(d / 30)), 'חודש', 'חודשיים', 'חודשים');
+  else t = unit(Math.round(d / 365), 'שנה', 'שנתיים', 'שנים');
+  return 'נפתחה ' + t;
+}
+
 function showWelcome(lastName, errMsg) {
+  currentStudentId = null;
   $topbar.innerHTML = '';
   $app.parentElement.classList.remove('wrap--content');
-  
-  const currentName = rootHandle ? rootHandle.name : lastName;
-  let buttonsHtml = '';
-  if (rootHandle) {
-    buttonsHtml = `
-      <div class="split-btn">
-        <button class="primary big" id="resume-current">המשך בתיקייה הנוכחית · ${esc(currentName)}</button>
-        <button class="primary big split-toggle" id="split-toggle" aria-haspopup="true" aria-expanded="false" aria-label="אפשרויות נוספות">▾</button>
-        <div class="split-drop" id="split-drop" hidden>
-          <button id="pick">פתיחת תיקייה חדשה</button>
+
+  const name = rootHandle ? rootHandle.name : lastName;
+  // Three states: folder open now, folder remembered but permission lapsed, first visit.
+  const ctaHtml = name ? `
+      <div class="split">
+        <button type="button" class="split-main" id="${rootHandle ? 'resume-current' : 'resume'}">
+          ${ICON.folderPlay}<span>המשך בתיקייה הנוכחית</span><span class="name" dir="auto">${esc(name)}</span>
+        </button>
+        <span class="split-div" aria-hidden="true"></span>
+        <button type="button" class="split-toggle" id="split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="folder-menu" aria-label="מבחן אחר ותיקיות אחרונות">${ICON.chevron}</button>
+      </div>
+      <div class="menu" id="folder-menu" role="menu" hidden>
+        <button type="button" class="menu-item" role="menuitem" id="pick">
+          <span class="tile outline" aria-hidden="true">${ICON.plus}</span>
+          <span class="txt"><b>בדיקת מבחן אחר…</b><small>בחירת תיקייה חדשה מהמחשב</small></span>
+        </button>
+        <div id="recent-slot"></div>
+      </div>`
+    : `<button type="button" class="pill" id="pick">${ICON.folder}בחירת תיקייה להתחלה…</button>`;
+
+  $app.innerHTML = `
+    <div class="welcome">
+      <header class="w-head">
+        ${brandHtml(46)}
+        <nav class="w-nav" aria-label="קישורים">
+          <button type="button" data-scroll="steps">איך מתחילים?</button>
+          <button type="button" data-scroll="privacy">קוד פתוח ואבטחה</button>
+        </nav>
+      </header>
+
+      <main class="w-main">
+        <section class="w-hero">
+          <h1>קוד חזותי</h1>
+          <p>מערכת פשוטה ומודרנית לצפייה ובדיקת בחינות הדמייה מכל מקום. היצירות של התלמידים במרכז – הציונים וההערות לצידן.</p>
+          <div class="cta-group">${ctaHtml}</div>
+          ${errMsg ? `<div class="err" role="alert">${esc(errMsg)}</div>` : ''}
+        </section>
+        ${galleryWallHtml()}
+        <div class="beam a" aria-hidden="true"></div>
+        <div class="beam b" aria-hidden="true"></div>
+      </main>
+
+      <div class="w-band">
+        <div class="w-band-in">
+          <section class="w-sec" id="steps" aria-labelledby="steps-title">
+            <div class="w-sec-head">
+              <h2 id="steps-title">איך מתחילים?</h2>
+              <a class="video-pill" href="https://youtube.com/watch?v=mhr91sxjvnQ&si=h7iWePzWc2UWaXA4" target="_blank" rel="noopener">
+                <span class="play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="#1E1B16"><path d="M8 5.5v13l10-6.5z"/></svg></span>
+                צפייה בסרטון ההדרכה
+              </a>
+            </div>
+            <ol class="w-list">
+              <li class="w-item"><span class="dot" style="background:var(--t1)" aria-hidden="true">1</span><span class="txt"><b>פותחים ב-Chrome או Edge</b><span>בגרסה עדכנית, בלי התקנה.</span></span></li>
+              <li class="w-item"><span class="dot" style="background:var(--t2)" aria-hidden="true">2</span><span class="txt"><b>בוחרים את תיקיית הכיתה</b><span>תיקייה רגילה (לא Zip), ובתוכה תיקייה לכל תלמיד לפי תעודת זהות.</span></span></li>
+              <li class="w-item"><span class="dot" style="background:var(--t3)" aria-hidden="true">3</span><span class="txt"><b>בודקים, מעירים, מציינים</b><span>הכול נשמר אוטומטית בתיקיית התלמיד.</span></span></li>
+            </ol>
+          </section>
+          <section class="w-sec" id="privacy" aria-labelledby="privacy-title">
+            <div class="w-sec-head"><h2 id="privacy-title">קוד פתוח ואבטחה</h2></div>
+            <div class="w-item">
+              <span class="dot" style="background:var(--t4)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F6B4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span>
+              <span class="txt"><b>אין שרת, אין ענן</b><span>כל הנתונים נקראים ישירות מהמחשב שלכם ולא עוזבים אותו לרגע.</span></span>
+            </div>
+            <div class="w-item">
+              <span class="dot" style="background:var(--t5)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4B2FA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg></span>
+              <span class="txt"><b>פרויקט קוד פתוח</b><a href="https://github.com/shlomsh/open-teacher-assesment" target="_blank" rel="noopener">צפייה בקוד המקור ב-GitHub ↗</a></span>
+            </div>
+          </section>
         </div>
-      </div>`;
-  } else if (lastName) {
-    buttonsHtml = `
-      <div class="split-btn">
-        <button class="primary big" id="resume">פתיחת התיקייה האחרונה · ${esc(lastName)}</button>
-        <button class="primary big split-toggle" id="split-toggle" aria-haspopup="true" aria-expanded="false" aria-label="אפשרויות נוספות">▾</button>
-        <div class="split-drop" id="split-drop" hidden>
-          <button id="pick">בחירת תיקייה אחרת</button>
-        </div>
-      </div>`;
-  } else {
-    buttonsHtml = `<button class="primary big" id="pick">בחירת תיקייה להתחלה…</button>`;
-  }
+        <footer class="colophon"><div class="colophon-in">
+          <span>נבנה בהשראתה של רקפת ממקיף גוונים<img src="rakefet.png" alt="רקפת" width="24" height="24"></span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span dir="ltr">Built with <span role="img" aria-label="love" style="color:#F0457A">♥</span> by <a href="https://github.com/shlomsh" target="_blank" rel="noopener">Shlomi Shemesh</a></span>
+        </div></footer>
+      </div>
+    </div>`;
 
-  const existing = $app.querySelector('.welcome');
-  if (existing) {
-    const ctaGroup = existing.querySelector('.cta-group');
-    if (ctaGroup) ctaGroup.innerHTML = buttonsHtml;
-    
-    let errEl = existing.querySelector('.err');
-    if (errMsg) {
-      if (errEl) {
-        errEl.textContent = errMsg;
-      } else {
-        existing.querySelector('.welcome-main').insertAdjacentHTML('beforeend', `<div class="err">${esc(errMsg)}</div>`);
-      }
-    } else if (errEl) {
-      errEl.remove();
-    }
-  } else {
-    $app.innerHTML = `
-      <div class="welcome">
-        <div class="welcome-main">
-          <h1 dir="ltr">Open Teacher <em>Assessment</em></h1>
-          <div class="hero-subtitle">מערכת פשוטה ומודרנית לצפייה ובדיקת בחינות הדמייה מכל מקום.</div>
-
-          <div class="cta-group">
-            ${buttonsHtml}
-          </div>
-          ${errMsg ? `<div class="err">${esc(errMsg)}</div>` : ''}
-        </div>
-
-        <footer class="welcome-footer">
-          <div class="footer-col steps">
-            <details>
-              <summary>📖 איך מתחילים?</summary>
-              <ol>
-                <li>גלשו בדפדפן <strong>Chrome</strong> או <strong>Edge</strong> בגרסה עדכנית.</li>
-                <li>הכינו מראש את תיקיית הבחינות במחשב – אפשר לקבל אותה מאיש המחשבים בבית הספר או להוריד מ-iTest.</li>
-                <li>ודאו שמדובר בתיקייה רגילה ולא בקובץ Zip, ושבתוכה יש תיקייה נפרדת לכל תלמיד עם שם שהוא מספר תעודת הזהות שלו.</li>
-                <li>בחרו תיקייה שמכילה את <strong>כלל התלמידים בכיתה</strong> – המערכת תציג מעקב אחר תהליך הבדיקה, ממוצע כולל ועוד.</li>
-                <li>לחצו על הכפתור הכחול למעלה ובחרו את התיקייה.</li>
-                <li><a href="https://youtube.com/watch?v=mhr91sxjvnQ&si=h7iWePzWc2UWaXA4" target="_blank" rel="noopener">סרטון הדרכה לשימוש באפליקציה ↗</a></li>
-              </ol>
-            </details>
-          </div>
-          <div class="footer-col credit">
-            <p>Built with ❤️ by <a href="https://github.com/shlomsh" target="_blank" rel="noopener">Shlomi Shemesh</a></p>
-          </div>
-          <div class="footer-col security">
-            <details>
-              <summary>🛡️ קוד פתוח ואבטחה</summary>
-              <p>פרויקט <strong>קוד פתוח</strong>. אין שרת, אין ענן – כל הנתונים נקראים ישירות מהמחשב שלכם <strong>ולא עוזבים אותו לרגע</strong>.</p>
-              <p class="rakefet-credit">נבנה בהשראתה של רקפת ממקיף גוונים שהיא ההשראה שלי<img src="rakefet.png" alt="רקפת" width="24" height="24" style="display:inline-block;vertical-align:middle;margin-right:4px;"></p>
-              <p class="repo-link"><a href="https://github.com/shlomsh/open-teacher-assesment" target="_blank" rel="noopener">צפייה בקוד המקור ב-GitHub ↗</a></p>
-            </details>
-          </div>
-        </footer>
-      </div>`;
-  }
-
-  const pickBtn = document.getElementById('pick'); if (pickBtn) pickBtn.onclick = () => pickFolder();
+  $app.querySelectorAll('[data-scroll]').forEach(b => {
+    b.onclick = () => document.getElementById(b.dataset.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  const pickBtn = document.getElementById('pick'); if (pickBtn) pickBtn.onclick = () => { closeMenu(); pickFolder(); };
   const resumeBtn = document.getElementById('resume'); if (resumeBtn) resumeBtn.onclick = () => resumeFolder();
-  const resumeCurBtn = document.getElementById('resume-current'); if (resumeCurBtn) resumeCurBtn.onclick = () => { location.hash = ''; };
+  const resumeCurBtn = document.getElementById('resume-current');
+  if (resumeCurBtn) resumeCurBtn.onclick = () => { history.replaceState(null, '', location.pathname); route(); };
 
-  const splitToggle = document.getElementById('split-toggle');
-  const splitDrop = document.getElementById('split-drop');
-  if (splitToggle && splitDrop) {
-    splitToggle.onclick = (e) => {
+  const toggle = document.getElementById('split-toggle');
+  const menu = document.getElementById('folder-menu');
+  if (toggle && menu) {
+    toggle.onclick = (e) => {
       e.stopPropagation();
-      const opening = splitDrop.hidden;
-      splitDrop.hidden = !opening;
-      splitToggle.setAttribute('aria-expanded', String(opening));
-      if (opening) {
-        // only listen for outside clicks while the dropdown is open; auto-removes after one fire
-        setTimeout(() => {
-          document.addEventListener('click', function close(ev) {
-            if (!splitDrop.contains(ev.target)) {
-              splitDrop.hidden = true;
-              document.removeEventListener('click', close);
-            }
-          });
-        }, 0);
-      }
+      if (menu.hidden) openMenu(); else closeMenu();
     };
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') splitDrop.hidden = true; });
+    fillRecent();
   }
+}
+
+function openMenu() {
+  const toggle = document.getElementById('split-toggle');
+  const menu = document.getElementById('folder-menu');
+  if (!menu) return;
+  menu.hidden = false;
+  toggle.setAttribute('aria-expanded', 'true');
+  menu.querySelector('.menu-item')?.focus();
+}
+function closeMenu(returnFocus) {
+  const toggle = document.getElementById('split-toggle');
+  const menu = document.getElementById('folder-menu');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  toggle.setAttribute('aria-expanded', 'false');
+  if (returnFocus) toggle.focus();
+}
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('folder-menu');
+  if (menu && !menu.hidden && !menu.contains(e.target)) closeMenu();
+});
+document.addEventListener('keydown', (e) => {
+  const menu = document.getElementById('folder-menu');
+  if (!menu || menu.hidden) return;
+  if (e.key === 'Escape') { closeMenu(true); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const items = [...menu.querySelectorAll('.menu-item')];
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+    items[next]?.focus();
+  }
+});
+
+// Fill the recent-folders section of the menu (async: needs IDB + isSameEntry).
+async function fillRecent() {
+  const slot = document.getElementById('recent-slot');
+  if (!slot) return;
+  let list = [];
+  try { list = await loadRecent(); } catch {}
+  let current = rootHandle;
+  if (!current) { try { current = await loadHandle(); } catch {} }
+  const others = [];
+  for (const r of list) {
+    let same = false;
+    try { same = current ? await current.isSameEntry(r.handle) : false; } catch {}
+    if (!same) others.push(r);
+  }
+  if (!document.body.contains(slot)) return;
+  if (!others.length) { slot.innerHTML = ''; return; }
+  slot.innerHTML = `
+    <div class="menu-sep"></div>
+    <div class="menu-label"><span>תיקיות אחרונות</span><button type="button" id="clear-recent">ניקוי הרשימה</button></div>
+    ${others.map((r, i) => `${i ? '<div class="menu-sep soft"></div>' : ''}
+      <button type="button" class="menu-item" role="menuitem" data-recent="${i}">
+        <span class="tile" style="background:${TINTS[i % TINTS.length]}" aria-hidden="true">${ICON.folder}</span>
+        <span class="txt"><b dir="auto">${esc(r.name)}</b><small>${esc(relTime(r.openedAt))}</small></span>
+        ${ICON.chevronIn}
+      </button>`).join('')}`;
+  slot.querySelectorAll('[data-recent]').forEach(btn => {
+    btn.onclick = () => { closeMenu(); openFolder(others[Number(btn.dataset.recent)].handle); };
+  });
+  document.getElementById('clear-recent').onclick = async (e) => {
+    e.stopPropagation();
+    // Keep only the current folder; drop the rest.
+    const keep = [];
+    for (const r of list) { try { if (current && await current.isSameEntry(r.handle)) keep.push(r); } catch {} }
+    await saveRecent(keep).catch(() => {});
+    slot.innerHTML = '';
+    document.getElementById('pick')?.focus();
+  };
+}
+
+// Decorative "gallery wall" of framed abstract works beside the hero.
+function galleryWallHtml() {
+  const art = (pos, pad, bg, inner) =>
+    `<figure class="art" style="${pos};padding:${pad}px"><div style="background:${bg}">${inner}</div></figure>`;
+  return `
+    <section class="w-wall" aria-hidden="true">
+      <div class="wall">
+        ${art('top:20px;right:30px;width:250px;height:300px', 14, '#E94F37',
+          '<i style="width:140px;height:140px;border-radius:50%;background:#1E1B16;top:40px;left:20px"></i><i style="width:100%;height:26px;background:#F2C14E;bottom:50px"></i><i style="width:40px;height:40px;background:#F6F2EA;top:20px;right:20px"></i>')}
+        ${art('top:20px;right:300px;width:200px;height:200px', 12, '#1F4E8C',
+          '<i style="width:130px;height:130px;border-radius:50%;border:10px solid #F6F2EA;top:21px;left:21px;box-sizing:border-box"></i><i style="width:60px;height:60px;border-radius:50%;background:#F28FAD;top:56px;left:56px"></i>')}
+        ${art('top:240px;right:300px;width:200px;height:160px', 12, '#F2C14E',
+          '<i style="width:60px;height:100px;background:#2A7F62;border-radius:0 100% 0 100%;bottom:-10px;right:20px"></i><i style="width:50px;height:80px;background:#3FA36B;border-radius:100% 0 100% 0;bottom:-6px;right:80px"></i><i style="width:40px;height:40px;border-radius:50%;background:#E94F37;top:18px;left:22px"></i>')}
+        ${art('top:20px;right:520px;width:130px;height:190px', 10, '#EADFCB',
+          '<i style="inset:0;background:repeating-linear-gradient(115deg,rgba(30,27,22,.55) 0 1px,transparent 1px 7px)"></i><i style="width:70px;height:90px;border-radius:50% 50% 46% 46%;border:2px solid #1E1B16;top:30px;left:20px;background:#EADFCB"></i>')}
+        ${art('top:230px;right:520px;width:130px;height:130px', 10, '#F28FAD',
+          '<i style="inset:14px;background:#1F4E8C;clip-path:polygon(50% 0,100% 100%,0 100%)"></i>')}
+        ${art('top:340px;right:30px;width:250px;height:190px', 14, '#2A9D8F',
+          '<i style="width:90px;height:90px;background:#F4845F;top:30px;right:40px;transform:rotate(18deg)"></i><i style="width:50px;height:50px;border-radius:50%;background:#F6F2EA;bottom:20px;left:30px"></i>')}
+        ${art('top:420px;right:300px;width:200px;height:150px', 12, '#5B3F96',
+          '<i style="width:70px;height:70px;border-radius:50%;background:#F2C14E;top:18px;left:26px"></i><i style="width:100%;height:34px;bottom:0;background:#2B1F48"></i>')}
+        <div class="museum">
+          <small>שאלה 2 · צילום</small>
+          <span class="pen">קומפוזיציה אמיצה</span>
+          <span class="pen mark">92</span>
+        </div>
+      </div>
+    </section>`;
 }
 
 function showNav() {
   currentStudentId = null;
-  $topbar.innerHTML = '';
   $app.parentElement.classList.add('wrap--content');
+  renderAppbar(
+    `<span class="folder-chip">${ICON.folder}<span dir="auto">${esc(rootHandle?.name || '')}</span></span>`,
+    `<a class="backlink" href="#welcome" id="home-link">${ICON.back}<span>חזרה למסך הראשי</span></a>`);
+
   const statuses = students.map(s => gradingStatus(s.id));
   const doneCount = statuses.filter(st => st.state === 'done').length;
+  const progCount = statuses.filter(st => st.state === 'progress').length;
 
   // Class average — over graded students only (those with an overall grade).
   const gradedScores = statuses
@@ -827,28 +989,29 @@ function showNav() {
     avgDisplay = Number.isInteger(avg) ? String(avg) : avg.toFixed(1);
   }
 
-  let summaryHtml = '';
-  if (students.length > 0) {
-    const m = students[0].meta;
-    if (m?.code || m?.term || m?.type) {
-      summaryHtml = `
-      <div class="exam-summary">
-        <div class="summary-item"><span class="val">${students.length}</span><span class="lbl">תלמידים</span></div>
-        <div class="summary-sep"></div>
-        <div class="summary-item"><span class="val">${doneCount}/${students.length}</span><span class="lbl">הוערכו</span></div>
-        <div class="summary-sep"></div>
-        <div class="summary-item"><span class="val">${esc(avgDisplay)}</span><span class="lbl">ממוצע ציונים</span></div>
-        <div class="summary-sep"></div>
-        <div class="summary-item">
-          <span class="lbl">שאלון</span><span class="val">${esc(m.code || '—')}</span>
-        </div>
-        <div class="summary-sep"></div>
-        <div class="summary-item highlight">
-          <span class="val">${esc(m.type || '')} ${esc(m.term || '')}</span>
-        </div>
-      </div>`;
-    }
-  }
+  const m = students[0]?.meta || {};
+  const termText = [m.type, m.term].filter(Boolean).join(' ');
+  const metaHtml = (termText || m.code) ? `
+      <div class="page-meta">
+        ${termText ? `<span class="term-chip">${esc(termText)}</span>` : ''}
+        ${m.code ? `<span>שאלון <strong>${esc(m.code)}</strong></span>` : ''}
+      </div>` : '';
+
+  const progressHtml = students.length ? `
+    <section class="progress-card" aria-label="התקדמות הבדיקה">
+      <div class="stats">
+        <span class="stat"><span class="val" dir="ltr">${doneCount}<small>/${students.length}</small></span><span class="lbl">הוערכו</span></span>
+        <span class="stat"><span class="val">${progCount}</span><span class="lbl">בתהליך</span></span>
+        <span class="stat"><span class="val">${esc(avgDisplay)}</span><span class="lbl">ממוצע ציונים</span></span>
+      </div>
+      <div class="segs" role="img" aria-label="${doneCount} הוערכו, ${progCount} בתהליך, ${students.length - doneCount - progCount} טרם הוערכו">
+        ${statuses.map(st => `<span class="${st.state}"></span>`).join('')}
+      </div>
+      <div class="legend">
+        <span><i class="done"></i>הוערך</span><span><i class="progress"></i>בתהליך</span><span><i></i>טרם הוערך</span>
+        <span class="note">כל משבצת היא תלמיד, לפי סדר הרשימה</span>
+      </div>
+    </section>` : '';
 
   // Row model for the list. `n` is the original 1-based position (the "#" sort).
   // `remark` is the teacher's overall per-test comment (comment_overall).
@@ -900,11 +1063,11 @@ function showNav() {
     const active = sortKey === c.key;
     const ind = active ? (sortDir === 'asc' ? '▲' : '▼') : '↕';
     return `<button type="button" class="col-head sortable${c.cls ? ' ' + c.cls : ''}${active ? ' sorted' : ''}"
-      data-sort="${c.key}" aria-label="מיון לפי ${esc(c.label)}">${esc(c.label)} <span class="sort-ind">${ind}</span></button>`;
+      data-sort="${c.key}" aria-label="מיון לפי ${esc(c.label)}">${esc(c.label)} <span class="sort-ind" aria-hidden="true">${ind}</span></button>`;
   };
 
   const statusCell = (r) =>
-    r.state === 'done' ? `<span class="row-status done">הוערך</span>`
+    r.state === 'done' ? `<span class="row-status done">${ICON.check}הוערך</span>`
     : r.state === 'progress' ? `<span class="row-status progress"><span class="dot"></span>בתהליך</span>`
     : `<span class="row-status none">טרם הוערך</span>`;
 
@@ -921,7 +1084,7 @@ function showNav() {
       ${visible.length
         ? visible.map(r => `
         <a class="student-row list-grid" href="#${encodeURIComponent(r.id)}">
-          <span class="row-num">${esc(String(r.n).padStart(2, '0'))}</span>
+          <span class="row-num">${esc(String(r.n))}</span>
           <span class="row-id">${esc(r.id)}</span>
           ${statusCell(r)}
           <span class="row-grade${r.grade === '' ? ' is-empty' : ''}">${r.grade === '' ? '—' : esc(r.grade)}</span>
@@ -933,13 +1096,14 @@ function showNav() {
   }
 
   $app.innerHTML = `
-    <a class="backlink" href="#welcome" id="home-link"><span>→</span><span>חזרה למסך הראשי</span></a>
     <div class="page-head">
       <h1 class="page-h">בחינות תלמידים</h1>
-      ${summaryHtml}
+      ${metaHtml}
     </div>
+    ${progressHtml}
     ${rows.length ? `
     <div class="toolbar">
+      <h2>רשימת התלמידים</h2>
       <div class="filter-wrap">
         <label class="toolbar-label" for="status-filter">סינון לפי סטטוס</label>
         <select id="status-filter" class="filter-select">
@@ -974,13 +1138,18 @@ async function showStudent(id) {
   const student = students.find(s => s.id === id);
   if (!student) { location.hash = ''; return; }
   currentStudentId = id;
-  $topbar.innerHTML = ''; // Hide topbar when viewing a student
   $app.parentElement.classList.add('wrap--content');
+  renderAppbar(
+    `<a class="backlink" href="#">${ICON.back}<span>חזרה לרשימת התלמידים</span></a>`,
+    `<div class="save-state" id="save-state" role="status" aria-live="polite"></div>`);
   $app.innerHTML = `<div class="spinner">טוען…</div>`;
   try {
     const model = await buildModel(student);
     $app.innerHTML = renderStudentPage(model);
     document.querySelector('.backlink').onclick = (e) => { e.preventDefault(); location.hash = ''; };
+    $app.querySelectorAll('.q-chip[data-goto]').forEach(b => {
+      b.onclick = () => $app.querySelector(`section.q[data-qnum="${CSS.escape(b.dataset.goto)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     const pdfBtn = document.getElementById('export-pdf-btn');
     if (pdfBtn) pdfBtn.onclick = () => exportStudentPdf(model);
     
@@ -1011,7 +1180,7 @@ async function showStudent(id) {
 
     window.scrollTo(0, 0);
   } catch (e) {
-    $app.innerHTML = `<a class="backlink" href="#">← חזרה</a><div class="err">שגיאה בטעינת התלמיד: ${esc(e.message)}</div>`;
+    $app.innerHTML = `<div class="err">שגיאה בטעינת התלמיד: ${esc(e.message)}</div>`;
     document.querySelector('.backlink').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
   }
 }
@@ -1066,8 +1235,22 @@ async function pickFolder() {
     showWelcome(null, e.message); return;
   }
   await saveHandle(rootHandle);
+  await addRecent(rootHandle);
   history.replaceState(null, '', location.pathname);
   route();
+}
+
+// Reopen a folder from the recent list (click = user gesture for requestPermission).
+async function openFolder(h) {
+  try {
+    if (!(await ensurePermission(h))) { showWelcome(rootHandle?.name || null, 'ההרשאה לתיקייה נדחתה.'); return; }
+    await flushPendingSaves();
+    rootHandle = h;
+    await saveHandle(h);
+    await addRecent(h);
+    history.replaceState(null, '', location.pathname);
+    route();
+  } catch (e) { showWelcome(rootHandle?.name || null, e.message); }
 }
 
 async function resumeFolder() {
@@ -1076,6 +1259,7 @@ async function resumeFolder() {
     if (!h) return pickFolder();
     if (!(await ensurePermission(h))) { showWelcome(h.name, 'ההרשאה לתיקייה נדחתה.'); return; }
     rootHandle = h;
+    await addRecent(h);
     history.replaceState(null, '', location.pathname);
     route();
   } catch (e) { showWelcome(null, e.message); }

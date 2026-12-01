@@ -1,15 +1,10 @@
-const CACHE = 'ota-v3';
+const CACHE = 'ota-v4';
 
-// Self-hosted fonts (see scripts/fetch-fonts.mjs) precached for true offline use.
+// Self-hosted fonts (see fonts.css) precached for true offline use.
 const FONTS = [
-  'assistant-400-hebrew', 'assistant-400-latin',
-  'assistant-500-hebrew', 'assistant-500-latin',
-  'assistant-600-hebrew', 'assistant-600-latin',
-  'assistant-700-hebrew', 'assistant-700-latin',
-  'assistant-800-hebrew', 'assistant-800-latin',
-  'frank-ruhl-libre-500-hebrew', 'frank-ruhl-libre-500-latin',
-  'frank-ruhl-libre-700-hebrew', 'frank-ruhl-libre-700-latin',
-  'frank-ruhl-libre-900-hebrew', 'frank-ruhl-libre-900-latin',
+  'assistant-hebrew', 'assistant-latin',
+  'suez-one-400-hebrew', 'suez-one-400-latin',
+  'gveret-levin-400-hebrew', 'gveret-levin-400-latin',
 ].map(n => `/fonts/${n}.woff2`);
 
 const PRECACHE = [
