@@ -1089,6 +1089,8 @@ function trackView(path) {
   if (location.pathname !== path) {
     history.replaceState(history.state, '', path + location.hash);
   }
+  // GA4 gets the path only — never the hash (student id). See analytics.js.
+  if (window.gaPageView) window.gaPageView(path);
 }
 
 async function route() {
