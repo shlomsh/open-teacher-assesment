@@ -9,6 +9,43 @@ const $topbar = document.getElementById('topbar');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PART = { a: 'א', b: 'ב', c: 'ג', d: 'ד', e: 'ה' };
 
+// "Report a problem" links open this Google Form in a new tab. At click time the
+// href gains a prefilled "technical details" field (path label, browser, window,
+// last error) that the teacher sees and can edit before sending. Never put the
+// hash in it: it holds a student id. Empty FEEDBACK_URL = links hidden.
+const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLScpAI4U3_32ZMO4uOshPq0BlMlrDMLCnhAWCB0dmh0VqT0Chw/viewform';
+const FEEDBACK_ENTRY = { screen: 'entry.473529581', details: 'entry.1896050969' };
+const FEEDBACK_SCREENS = { '/': 'מסך הפתיחה', '/students': 'רשימת התלמידים', '/exam': 'דף תלמיד (בדיקה וציונים)' };
+let lastError = '';
+const noteError = (e) => { lastError = String(e?.name && e?.message ? `${e.name}: ${e.message}` : e?.message || e || ''); };
+function feedbackHref() {
+  // Error text can echo file or folder names: blank out quoted bits and digit runs.
+  const clean = (s) => s.replace(/(["'«“]).*?["'»”]/g, '…').replace(/\d{3,}/g, '#').slice(0, 300);
+  const details = [
+    `מסך: ${location.pathname}`,
+    `דפדפן: ${navigator.userAgent}`,
+    `חלון: ${innerWidth}×${innerHeight}`,
+    `גישה לתיקיות: ${'showDirectoryPicker' in window ? 'כן' : 'לא'}`,
+    `מותקן כאפליקציה: ${matchMedia('(display-mode: standalone)').matches ? 'כן' : 'לא'}`,
+    lastError && `שגיאה אחרונה: ${clean(lastError)}`,
+  ].filter(Boolean).join('\n');
+  const p = new URLSearchParams({ hl: 'he', usp: 'pp_url' });
+  const screen = FEEDBACK_SCREENS[location.pathname];
+  if (screen) p.set(FEEDBACK_ENTRY.screen, screen);
+  p.set(FEEDBACK_ENTRY.details, details);
+  return `${FEEDBACK_URL}?${p}`;
+}
+const reportLink = (cls = 'report-link', text = 'דיווח על תקלה') => FEEDBACK_URL
+  ? `<a class="${cls}" data-report href="${FEEDBACK_URL}?hl=he" target="_blank" rel="noopener noreferrer">${text} ↗</a>` : '';
+for (const t of ['pointerdown', 'click']) {
+  document.addEventListener(t, (e) => {
+    const a = e.target.closest?.('a[data-report]');
+    if (a) a.href = feedbackHref();
+  }, true);
+}
+addEventListener('error', (e) => noteError(e.error || e.message));
+addEventListener('unhandledrejection', (e) => noteError(e.reason));
+
 let rootHandle = null;          // chosen directory
 let students = [];              // [{id, dir, html, meta}]
 const modelCache = new Map();   // id -> rendered model (parsed once)
@@ -33,7 +70,7 @@ function setSaveState(studentId, state) {
     el.innerHTML = `<span class="dot"></span>נשמר ✓ ${esc(t)}`;
   } else if (state === 'error') {
     el.className = 'save-state error';
-    el.innerHTML = `<span class="dot"></span>השמירה נכשלה <button type="button" class="retry">נסה שוב</button>`;
+    el.innerHTML = `<span class="dot"></span>השמירה נכשלה <button type="button" class="retry">נסה שוב</button>${reportLink('report-link inline')}`;
     el.querySelector('.retry').onclick = async () => {
       const student = students.find(s => s.id === studentId);
       if (student && !(await ensurePermission(student.dir))) return;
@@ -58,6 +95,7 @@ async function saveStudentGrades(studentId) {
     return true;
   } catch (e) {
     console.error(`Failed to save grades for ${studentId}`, e);
+    noteError(e);
     setSaveState(studentId, 'error');
     return false;
   }
@@ -745,7 +783,7 @@ function renderAppbar(start, end) {
   $topbar.innerHTML = `
     <header class="appbar"><div class="appbar-in">
       <div class="appbar-start">${brandHtml(34)}<span class="appbar-sep" aria-hidden="true"></span>${start}</div>
-      ${end}
+      <div class="appbar-end">${reportLink()}${end}</div>
     </div></header>`;
 }
 
@@ -803,7 +841,7 @@ function showWelcome(lastName, errMsg) {
           <h1>קוד חזותי בעידן טכנולוגי</h1>
           <p>מערכת פשוטה ומודרנית לצפייה ובדיקת בחינות הדמייה מכל מקום. היצירות של התלמידים במרכז – הציונים וההערות לצידן.</p>
           <div class="cta-group">${ctaHtml}</div>
-          ${errMsg ? `<div class="err" role="alert">${esc(errMsg)}</div>` : ''}
+          ${errMsg ? `<div class="err" role="alert">${esc(errMsg)} ${reportLink('report-link inline', 'דיווח על התקלה')}</div>` : ''}
         </section>
         ${galleryWallHtml()}
         <div class="beam a" aria-hidden="true"></div>
@@ -836,6 +874,10 @@ function showWelcome(lastName, errMsg) {
               <span class="dot" style="background:var(--t5)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4B2FA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg></span>
               <span class="txt"><b>פרויקט קוד פתוח</b><a href="https://github.com/shlomsh/open-teacher-assesment" target="_blank" rel="noopener">צפייה בקוד המקור ב-GitHub ↗</a></span>
             </div>
+            ${FEEDBACK_URL ? `<div class="w-item">
+              <span class="dot" style="background:var(--t1)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7A4A00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M12 8v4M12 15.5v.01"/></svg></span>
+              <span class="txt"><b>משהו לא עובד?</b>${reportLink('', 'דיווח על תקלה')}</span>
+            </div>` : ''}
           </section>
         </div>
         <footer class="colophon"><div class="colophon-in">
@@ -1180,7 +1222,8 @@ async function showStudent(id) {
 
     window.scrollTo(0, 0);
   } catch (e) {
-    $app.innerHTML = `<div class="err">שגיאה בטעינת התלמיד: ${esc(e.message)}</div>`;
+    noteError(e);
+    $app.innerHTML = `<div class="err">שגיאה בטעינת התלמיד: ${esc(e.message)} ${reportLink('report-link inline', 'דיווח על התקלה')}</div>`;
     document.querySelector('.backlink').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
   }
 }
@@ -1218,6 +1261,7 @@ async function scanAndShow() {
       }
     }
   } catch (e) {
+    noteError(e);
     showWelcome(rootHandle?.name, `לא ניתן לקרוא את התיקייה: ${e.message}`);
     return false;
   }
