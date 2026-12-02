@@ -1192,6 +1192,7 @@ async function ensurePermission(handle) {
   return (await handle.requestPermission(opts)) === 'granted';
 }
 
+// Returns false (and shows the welcome screen with the error) if the folder can't be read.
 async function scanAndShow() {
   await flushPendingSaves();
   $app.parentElement.classList.add('wrap--content');
@@ -1218,9 +1219,10 @@ async function scanAndShow() {
     }
   } catch (e) {
     showWelcome(rootHandle?.name, `לא ניתן לקרוא את התיקייה: ${e.message}`);
-    return;
+    return false;
   }
   students.sort((a, b) => a.id.localeCompare(b.id, 'he', { numeric: true }));
+  return true;
 }
 
 async function pickFolder() {
@@ -1289,14 +1291,14 @@ async function route() {
 
   if (id) {
     trackView('/exam');
+    // After a refresh the folder is restored but not yet scanned: scan first,
+    // or showStudent can't find the id and falls back to the list.
+    if (!students.length && !(await scanAndShow())) return;
     showStudent(id);
   } else {
     trackView('/students');
-    // Rescan when returning to the student list to pick up newly pasted folders
-    if (document.querySelector('.page-head')) {
-       // already on nav, but doing a refresh?
-    }
-    await scanAndShow();
+    // Rescan when returning to the list, to pick up newly added student folders.
+    if (!(await scanAndShow())) return;
     showNav();
   }
 }
@@ -1315,7 +1317,15 @@ window.addEventListener('hashchange', route);
     try {
       if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') {
         rootHandle = h;
-        route();
+        // On a fresh load the path says which view the visitor asked for: a bare
+        // "/" (typed or refreshed) is the landing page, with the folder ready to
+        // resume. Anything else (/students, /exam#id) restores that view.
+        if (location.pathname === '/' && !location.hash) {
+          trackView('/');
+          showWelcome(h.name);
+        } else {
+          route();
+        }
         return;
       }
     } catch {}
